@@ -1,5 +1,7 @@
-apply plugin: 'org.jetbrains.kotlin.jvm'
-apply plugin: 'application'
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'application'
+}
 
 application {
     mainClass = 'com.halil.ozel.huaweimapkitapp.cli.MapKitCliKt'
@@ -16,6 +18,10 @@ kotlin {
     }
 }
 
+tasks.named('run') {
+    jvmArgs '-Dstdout.encoding=UTF-8'
+}
+
 dependencies {
-    testImplementation "org.jetbrains.kotlin:kotlin-test-junit:${rootProject.ext.kotlin_version}"
+    testImplementation "org.jetbrains.kotlin:kotlin-test-junit:$kotlin_version"
 }
