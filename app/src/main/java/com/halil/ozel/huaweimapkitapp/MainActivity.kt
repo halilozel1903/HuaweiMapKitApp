@@ -11,19 +11,27 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import com.halil.ozel.huaweimapkitapp.databinding.ActivityMainBinding
-import com.huawei.hms.maps.*
-import com.huawei.hms.maps.model.*
-
+import com.huawei.hms.maps.CameraUpdateFactory
+import com.huawei.hms.maps.HuaweiMap
+import com.huawei.hms.maps.OnMapReadyCallback
+import com.huawei.hms.maps.model.BitmapDescriptorFactory
+import com.huawei.hms.maps.model.CameraPosition
+import com.huawei.hms.maps.model.CircleOptions
+import com.huawei.hms.maps.model.LatLng
+import com.huawei.hms.maps.model.LatLngBounds
+import com.huawei.hms.maps.model.MarkerOptions
+import com.huawei.hms.maps.model.PolylineOptions
 
 class MainActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private lateinit var huaweiMap: HuaweiMap
-    private lateinit var marker: Marker
-    private lateinit var cameraUpdate: CameraUpdate
-    private lateinit var cameraPosition: CameraPosition
     private lateinit var binding: ActivityMainBinding
     private val locationManager by lazy { getSystemService(LocationManager::class.java) }
+    private var isFirstStart = true
     private var deviceLocationListener: LocationListener? = null
 
     private val locationPermissionRequest = registerForActivityResult(
@@ -40,13 +48,11 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isFirstStart = savedInstanceState == null
         setView()
 
-        var mapViewBundle: Bundle? = null
-        savedInstanceState?.getBundle(MAP_BUNDLE_KEY)?.also { mapViewBundle = it }
-
         binding.huaweiMapView.apply {
-            onCreate(mapViewBundle)
+            onCreate(savedInstanceState?.getBundle(MAP_BUNDLE_KEY))
             getMapAsync(this@MainActivity)
         }
     }
@@ -72,11 +78,7 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     override fun onDestroy() {
-        deviceLocationListener?.let { listener ->
-            if (hasLocationPermission()) {
-                locationManager.removeUpdates(listener)
-            }
-        }
+        stopWaitingForLocation()
         binding.huaweiMapView.onDestroy()
         super.onDestroy()
     }
@@ -96,8 +98,8 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
         binding.huaweiMapView.onLowMemory()
     }
 
-    private fun addStopMarker(position: LatLng, title: String, snippet: String, hue: Float): Marker {
-        return huaweiMap.addMarker(
+    private fun addStopMarker(position: LatLng, title: String, snippet: String, hue: Float) {
+        huaweiMap.addMarker(
             MarkerOptions()
                 .icon(BitmapDescriptorFactory.defaultMarker(hue))
                 .title(title)
@@ -108,8 +110,13 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private fun setView() {
         binding = ActivityMainBinding.inflate(layoutInflater)
-        val view = binding.root
-        setContentView(view)
+        setContentView(binding.root)
+        // Keeps the buttons and the Petal Maps logo above the navigation bar.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            insets
+        }
         binding.mapTypeButton.text = getString(
             R.string.map_type_button,
             getString(R.string.map_type_normal),
@@ -147,17 +154,21 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
         }
     }
 
+    private fun stopWaitingForLocation() {
+        deviceLocationListener?.let(locationManager::removeUpdates)
+        deviceLocationListener = null
+    }
+
     private fun moveCameraToDeviceLocation() {
+        // A second tap replaces the first request.
+        stopWaitingForLocation()
         val provider = locationProvider() ?: run {
             Toast.makeText(this, R.string.location_unavailable, Toast.LENGTH_SHORT).show()
             return
         }
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                deviceLocationListener = null
-                if (hasLocationPermission()) {
-                    locationManager.removeUpdates(this)
-                }
+                stopWaitingForLocation()
                 if (!::huaweiMap.isInitialized) return
                 huaweiMap.animateCamera(
                     CameraUpdateFactory.newLatLngZoom(
@@ -235,13 +246,10 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
         else -> getString(R.string.map_type_normal)
     }
 
-    // If the map is ready
     override fun onMapReady(map: HuaweiMap) {
-
-        // Mapping
         huaweiMap = map
 
-        marker = addStopMarker(
+        addStopMarker(
             position = OFFICE,
             title = getString(R.string.location_name),
             snippet = getString(R.string.snippet_office),
@@ -281,10 +289,10 @@ class MainActivity : AppCompatActivity(), OnMapReadyCallback {
         if (hasLocationPermission()) {
             enableMyLocation(moveCamera = false)
         }
-        // Camera position settings
-        cameraPosition = sampleCamera()
-        cameraUpdate = CameraUpdateFactory.newCameraPosition(cameraPosition)
-        huaweiMap.moveCamera(cameraUpdate)
+        // After a rotation the MapView brings back the camera itself.
+        if (isFirstStart) {
+            huaweiMap.moveCamera(CameraUpdateFactory.newCameraPosition(sampleCamera()))
+        }
         binding.mapControls.post {
             huaweiMap.setPadding(0, 0, 0, binding.mapControls.height)
         }

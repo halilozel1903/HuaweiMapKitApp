@@ -1,3 +1,16 @@
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = 'https://developer.huawei.com/repo/'
+            content { includeGroupByRegex 'com\\.huawei.*' }
+        }
+    }
+}
+
+rootProject.name = 'HuaweiMapKitApp'
+
 include ':app'
 include ':cli'
-rootProject.name = "HuaweiMapKitApp"
