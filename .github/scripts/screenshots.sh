@@ -5,5 +5,4 @@ source "$(dirname "$0")/lib.sh"
 launch
 shot start "TRAFFIC: OFF"
 tap "FIT ROUTE"
-tap "RESET CAMERA"
 shot buttons "MAP: NORMAL"
